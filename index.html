@@ -4104,7 +4104,7 @@ body:not(.home-active) main{background:var(--cls27-bg);color:var(--cls27-ink)}
       ];
 
       const CHROMATIC_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-      const NOTE_NAMES_ES = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
+      // Las notas y acordes se presentan exclusivamente con cifrado americano.
       const FLAT_MAP = {
         'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#',
         'Cb': 'B', 'Fb': 'E', 'E#': 'F', 'B#': 'C'
@@ -5887,7 +5887,7 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
           <div class="divider"></div>
           <section style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--primary);border-radius:14px;background:var(--surface-2);"><strong>🎼 Editor de cantos</strong><p class="section-desc">Crear, importar, editar y publicar cantos.</p><button id="coadm-open-editor" type="button" class="btn btn-primary">Abrir editor de cantos</button></section>
           <div class="divider"></div>
-          <section style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:14px;"><strong>📚 Importación masiva</strong><label class="btn btn-secondary btn-sm" style="cursor:pointer;text-align:center;">Seleccionar TXT / CSV / JSON<input id="coadm-bulk-file" type="file" class="hidden" /></label></section>
+          <section style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:14px;"><strong>📚 Importación masiva</strong><label class="btn btn-secondary btn-sm" style="cursor:pointer;text-align:center;">Seleccionar TXT / CSV / JSON<input id="coadm-bulk-file" type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" class="hidden" /></label></section>
           <div class="divider"></div><button id="coadm-lock" type="button" class="btn btn-primary" style="width:100%;">Cerrar sesión</button>
         `);
         document.getElementById('coadm-close').onclick=closeModal;
@@ -6140,7 +6140,7 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
           <section style="display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid var(--primary); border-radius:14px; background:var(--surface-2);">
             <div><strong>📚 Importación masiva de cantos</strong><p class="section-desc" style="margin:4px 0 0;">Carga varios cantos desde TXT, CSV o JSON. Revisa la vista previa y confirma antes de guardarlos.</p></div>
             <label class="btn btn-secondary btn-sm" style="cursor:pointer; text-align:center;">Seleccionar archivo TXT / CSV / JSON
-              <input id="adm-bulk-import-file" type="file" class="hidden" />
+              <input id="adm-bulk-import-file" type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" class="hidden" />
             </label>
             <small style="color:var(--text-muted);">Los cantos nuevos se guardan inicialmente sin publicar. Los duplicados se pueden reemplazar, conservar o importar como una nueva versión.</small>
           </section>
@@ -7147,7 +7147,7 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         const seasonOpts = SEASONS.filter(s => s !== 'Todos')
           .map(s => `<option value="${esc(s)}" ${song && song.season === s ? 'selected' : ''}>${esc(s)}</option>`).join('');
 
-        const currentKey = song ? song.key : 'D';
+        const currentKey = song ? spanishChordToEnglish(song.key) : 'D';
         const keyList = INITIAL_KEYS.includes(currentKey) ? INITIAL_KEYS : [currentKey, ...INITIAL_KEYS];
         const keyOpts = keyList
           .map(k => `<option value="${esc(k)}" ${k === currentKey ? 'selected' : ''}>${esc(k)}</option>`).join('');
@@ -7221,7 +7221,7 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
               <div class="chord-quick-bar">
                 ${QUICK_CHORD_BTNS.map((c, idx) => `<button type="button" draggable="true" class="chord-chip" data-qidx="${idx}" data-chord="${esc(c.val || c.mod)}" title="Arrastra al texto o pulsa para insertar">${c.label}</button>`).join('')}
               </div>
-              <textarea id="sf-lyrics" class="textarea" rows="8" required placeholder="[CORO]&#10;[D]Altar de paz, [G]mesa del Se[A7]ñor...">${esc(song ? song.lyrics : '')}</textarea>
+              <textarea id="sf-lyrics" class="textarea" rows="8" required placeholder="[CORO]&#10;[D]Altar de paz, [G]mesa del Se[A7]ñor...">${esc(song ? normalizeLyricsChordNotation(song.lyrics) : '')}</textarea>
             </div>
 
             <div class="row" style="justify-content:flex-end; margin-top:4px;">
@@ -7698,7 +7698,7 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
             key: document.getElementById('sf-key').value || 'C',
             bpm: parseInt(document.getElementById('sf-bpm').value, 10) || 80,
             notes: document.getElementById('sf-notes').value.trim(),
-            lyrics: document.getElementById('sf-lyrics').value,
+            lyrics: normalizeLyricsChordNotation(document.getElementById('sf-lyrics').value),
             audioUrl: document.getElementById('sf-audio-url').value.trim(),
             audioName: song ? (song.audioName || '') : '',
             published: document.getElementById('sf-published').checked
@@ -8360,55 +8360,56 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         return CHROMATIC_SHARP[(idx + steps % 12 + 12) % 12];
       }
 
-      const SPANISH_CHORD_ROOTS = { Do:'C', 'Do#':'C#', Dob:'Cb', Reb:'Db', Re:'D', 'Re#':'D#', Mib:'Eb', Mi:'E', 'Mi#':'E#', Fab:'Fb', Fa:'F', 'Fa#':'F#', Solb:'Gb', Sol:'G', 'Sol#':'G#', Lab:'Ab', La:'A', 'La#':'A#', Sib:'Bb', Si:'B', 'Si#':'B#' };
-      const ENGLISH_TO_SPANISH_ROOTS = { C:'Do', 'C#':'Do#', Db:'Reb', D:'Re', 'D#':'Re#', Eb:'Mib', E:'Mi', F:'Fa', 'F#':'Fa#', Gb:'Solb', G:'Sol', 'G#':'Sol#', Ab:'Lab', A:'La', 'A#':'La#', Bb:'Sib', B:'Si' };
+      // Cifrado americano como formato único de entrada, almacenamiento visual y salida.
+      // Compatibilidad: convierte acordes antiguos escritos con Do/Re/Mi... a A/B/C...
+      const SPANISH_CHORD_ROOTS = {
+        Do:'C', 'Do#':'C#', Dob:'Cb', Reb:'Db', Re:'D', 'Re#':'D#',
+        Mib:'Eb', Mi:'E', 'Mi#':'E#', Fab:'Fb', Fa:'F', 'Fa#':'F#',
+        Solb:'Gb', Sol:'G', 'Sol#':'G#', Lab:'Ab', La:'A', 'La#':'A#',
+        Sib:'Bb', Si:'B', 'Si#':'B#'
+      };
+
       function spanishChordToEnglish(chord) {
-        return String(chord).replace(/^([A-Za-záéíóúñ#]+)(.*?)(?:\/([A-Za-záéíóúñ#]+))?$/i, (whole, root, suffix, bass) => {
-          const rootEng = SPANISH_CHORD_ROOTS[root] || (root.endsWith('#') && SPANISH_CHORD_ROOTS[root.slice(0, -1)] ? SPANISH_CHORD_ROOTS[root.slice(0, -1)] + '#' : root.endsWith('b') && SPANISH_CHORD_ROOTS[root.slice(0, -1)] ? SPANISH_CHORD_ROOTS[root.slice(0, -1)] + 'b' : root);
-          const bassEng = bass ? (SPANISH_CHORD_ROOTS[bass] || (bass.endsWith('#') && SPANISH_CHORD_ROOTS[bass.slice(0, -1)] ? SPANISH_CHORD_ROOTS[bass.slice(0, -1)] + '#' : bass.endsWith('b') && SPANISH_CHORD_ROOTS[bass.slice(0, -1)] ? SPANISH_CHORD_ROOTS[bass.slice(0, -1)] + 'b' : bass)) : '';
-          return rootEng + (suffix || '') + (bassEng ? '/' + bassEng : '');
+        return String(chord || '').replace(
+          /^(Do#|Dob|Reb|Re#|Mib|Mi#|Fab|Fa#|Solb|Sol#|Lab|La#|Sib|Si#|Do|Re|Mi|Fa|Sol|La|Si)([^/]*)(?:\/(Do#|Dob|Reb|Re#|Mib|Mi#|Fab|Fa#|Solb|Sol#|Lab|La#|Sib|Si#|Do|Re|Mi|Fa|Sol|La|Si))?$/i,
+          (whole, root, suffix, bass) => {
+            const rootEng = SPANISH_CHORD_ROOTS[root] || root;
+            const bassEng = bass ? (SPANISH_CHORD_ROOTS[bass] || bass) : '';
+            return rootEng + (suffix || '') + (bassEng ? '/' + bassEng : '');
+          }
+        );
+      }
+
+      function normalizeLyricsChordNotation(lyrics) {
+        return String(lyrics || '').replace(/\[([^\]]+)\]/g, (whole, value) => {
+          const normalized = spanishChordToEnglish(value.trim());
+          return normalized !== value.trim() ? `[${normalized}]` : whole;
         });
       }
-      function englishChordToSpanish(chord) {
-        return String(chord).replace(/^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/, (_, root, suffix, bass) => {
-          const spanishRoot = ENGLISH_TO_SPANISH_ROOTS[root] || root;
-          const spanishBass = bass ? (ENGLISH_TO_SPANISH_ROOTS[bass] || bass) : '';
-          return spanishRoot + (suffix || '') + (spanishBass ? '/' + spanishBass : '');
-        });
-      }
+
       function transposeChord(chord, steps) {
-        const source = String(chord || '').trim();
+        const source = spanishChordToEnglish(String(chord || '').trim());
         if (!source || !Number.isFinite(Number(steps)) || Number(steps) % 12 === 0) return source;
 
-        // Reconoce primero la raíz completa (Do, Reb, Sol#, etc.) para no
-        // confundir letras del sufijo (m, maj7, sus4...) con la nota raíz.
-                const slashParts = source.split('/');
+        const slashParts = source.split('/');
         if (slashParts.length > 2) return source;
 
         const parsePart = part => {
           const value = String(part || '').trim();
-          const roots = /^(?:Do#|Dob|Reb|Re#|Mib|Mi#|Fab|Fa#|Solb|Sol#|Lab|La#|Sib|Si#|Do|Re|Mi|Fa|Sol|La|Si|C#|Db|D#|Eb|E#|Fb|F#|Gb|G#|Ab|A#|Bb|B#|Cb|C|D|E|F|G|A|B)/i;
-          const match = value.match(roots);
+          const match = value.match(/^([A-G][#b]?)(.*)$/);
           if (!match) return null;
-          const root = match[0];
-          const suffix = value.slice(root.length);
-          const isSpanish = /^(Do#|Dob|Reb|Re#|Mib|Mi#|Fab|Fa#|Solb|Sol#|Lab|La#|Sib|Si#|Do|Re|Mi|Fa|Sol|La|Si)$/i.test(root);
-          const englishRoot = isSpanish ? (SPANISH_CHORD_ROOTS[root] || root) : root;
-          if (!/^[A-G](?:#|b)?$/i.test(englishRoot)) return null;
-          return { root: englishRoot, suffix, isSpanish };
+          return { root: match[1], suffix: match[2] };
         };
 
         const rootPart = parsePart(slashParts[0]);
         if (!rootPart) return source;
         const shiftedRoot = transposeNote(rootPart.root, Number(steps));
-        const formattedRoot = rootPart.isSpanish ? (ENGLISH_TO_SPANISH_ROOTS[shiftedRoot] || shiftedRoot) : shiftedRoot;
+        let result = shiftedRoot + rootPart.suffix;
 
-        let result = formattedRoot + rootPart.suffix;
         if (slashParts.length === 2) {
           const bassPart = parsePart(slashParts[1]);
           if (!bassPart || bassPart.suffix) return source;
-          const shiftedBass = transposeNote(bassPart.root, Number(steps));
-          result += '/' + (bassPart.isSpanish ? (ENGLISH_TO_SPANISH_ROOTS[shiftedBass] || shiftedBass) : shiftedBass);
+          result += '/' + transposeNote(bassPart.root, Number(steps));
         }
         return result;
       }
@@ -8656,7 +8657,7 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
           showToast(`Acorde: ${chordStr}`);
           return;
         }
-        const notesText = info.noteIndices.map(i => `${CHROMATIC_SHARP[i]} (${NOTE_NAMES_ES[i]})`).join(' • ');
+        const notesText = info.noteIndices.map(i => `${CHROMATIC_SHARP[i]}`).join(' • ');
         const voicing = getGuitarVoicing(info);
 
         openModal(`
