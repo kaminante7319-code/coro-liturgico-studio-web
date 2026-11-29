@@ -786,25 +786,26 @@
 
     .stanza-block:last-child { margin-bottom: 0; }
 
-    /* Visor de acordes: mantener cada acorde anclado al texto que le sigue.
-       La línea fluye como texto normal; cada segmento apila acorde y letra
-       sin convertir la línea completa en una fila flex que redistribuya espacios. */
+    /* Visor: cada acorde queda unido al fragmento de letra que le sigue.
+       La línea conserva el flujo natural del texto, sin repartir segmentos. */
     .lyric-line {
       display: block;
       margin-bottom: 0.46em;
       line-height: 1.44;
       min-height: 1.25em;
       white-space: normal;
-      overflow-wrap: anywhere;
+      overflow-wrap: normal;
     }
 
     .lyric-seg {
-      display: inline-grid;
-      grid-template-columns: max-content;
-      grid-template-rows: auto auto;
+      display: inline-flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: flex-start;
       vertical-align: bottom;
       white-space: pre-wrap;
       max-width: 100%;
+      min-width: 0;
     }
 
     .chord-tag {
@@ -816,19 +817,14 @@
       margin: 0 0 0.12em 0;
       border-radius: 7px;
       display: inline-block;
-      justify-self: start;
-      align-self: end;
+      align-self: flex-start;
       white-space: nowrap;
       transition: background-color 0.12s ease, transform 0.1s ease;
     }
 
     .lyric-seg .lyric-txt {
-      grid-row: 2;
       white-space: pre-wrap;
-    }
-
-    .lyric-seg .chord-tag {
-      grid-row: 1;
+      display: inline;
     }
 
     .chord-tag.clickable {
@@ -2078,4 +2074,9 @@ input, select, textarea {
 #modal-card.editor-song-workspace .editor-color-grid input[type=color]{width:42px;height:32px;flex:0 0 42px;padding:2px;border:1px solid rgba(255,255,255,.35);border-radius:7px;background:transparent;cursor:pointer}
 #modal-card.editor-song-workspace .editor-colors-hint{display:block;margin-top:9px;color:#d8d1c1;font-size:11px;line-height:1.4}
 #modal-card.editor-song-workspace .editor-colors-panel .btn{width:100%;justify-content:center}
-@media(max-width:760px){#modal-card.editor-song-workspace .editor-colors-panel{position:fixed;left:8px;right:8px;top:112px;width:auto;max-height:62vh;overflow:auto}#modal-card.editor
+@media(max-width:760px){#modal-card.editor-song-workspace .editor-colors-panel{position:fixed;left:8px;right:8px;top:112px;width:auto;max-height:62vh;overflow:auto}#modal-card.editor-song-workspace .editor-color-grid{grid-template-columns:1fr}}
+
+
+#coord-shared-song {
+  background: #111827 !important;
+  
