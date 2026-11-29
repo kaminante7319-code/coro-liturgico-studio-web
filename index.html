@@ -5887,7 +5887,7 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
           <div class="divider"></div>
           <section style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--primary);border-radius:14px;background:var(--surface-2);"><strong>🎼 Editor de cantos</strong><p class="section-desc">Crear, importar, editar y publicar cantos.</p><button id="coadm-open-editor" type="button" class="btn btn-primary">Abrir editor de cantos</button></section>
           <div class="divider"></div>
-          <section style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:14px;"><strong>📚 Importación masiva</strong><label class="btn btn-secondary btn-sm" style="cursor:pointer;text-align:center;">Seleccionar TXT / CSV / JSON<input id="coadm-bulk-file" type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" class="hidden" /></label></section>
+          <section style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:14px;"><strong>📚 Importación masiva</strong><label class="btn btn-secondary btn-sm" style="cursor:pointer;text-align:center;">Seleccionar TXT / CSV / JSON<input id="coadm-bulk-file" type="file" class="hidden" /></label></section>
           <div class="divider"></div><button id="coadm-lock" type="button" class="btn btn-primary" style="width:100%;">Cerrar sesión</button>
         `);
         document.getElementById('coadm-close').onclick=closeModal;
@@ -6140,7 +6140,7 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
           <section style="display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid var(--primary); border-radius:14px; background:var(--surface-2);">
             <div><strong>📚 Importación masiva de cantos</strong><p class="section-desc" style="margin:4px 0 0;">Carga varios cantos desde TXT, CSV o JSON. Revisa la vista previa y confirma antes de guardarlos.</p></div>
             <label class="btn btn-secondary btn-sm" style="cursor:pointer; text-align:center;">Seleccionar archivo TXT / CSV / JSON
-              <input id="adm-bulk-import-file" type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" class="hidden" />
+              <input id="adm-bulk-import-file" type="file" class="hidden" />
             </label>
             <small style="color:var(--text-muted);">Los cantos nuevos se guardan inicialmente sin publicar. Los duplicados se pueden reemplazar, conservar o importar como una nueva versión.</small>
           </section>
