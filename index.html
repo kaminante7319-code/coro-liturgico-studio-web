@@ -5974,6 +5974,12 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         if (!state.isAdmin || !state.supabaseSession?.access_token) {
           throw new Error('Sesión de administrador no válida. Cierra sesión e inicia nuevamente.');
         }
+
+        const normalizedEmail = String(email || '').trim().toLowerCase();
+        if (!normalizedEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+          throw new Error('Escribe una dirección de correo electrónico válida.');
+        }
+
         const response = await fetch(SUPABASE_URL + '/functions/v1/invite-members', {
           method: 'POST',
           mode: 'cors',
@@ -5982,16 +5988,30 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
             'apikey': SUPABASE_ANON_KEY,
             'Authorization': 'Bearer ' + state.supabaseSession.access_token
           },
-          body: JSON.stringify({ email: String(email || '').trim().toLowerCase() })
+          body: JSON.stringify({ email: normalizedEmail })
         });
+
         const raw = await response.text();
-        let result = {};
-        try { result = raw ? JSON.parse(raw) : {}; }
-        catch (_) { result = { error: raw || 'Respuesta vacía del servidor' }; }
-        if (!response.ok || result.error || result.ok === false) {
-          const detail = [result.error, result.detail, result.code].filter(Boolean).join(' | ')
-            || result.message || result.msg || raw || 'Error sin detalle';
+        let result = null;
+        try { result = raw ? JSON.parse(raw) : null; }
+        catch (_) {
+          throw new Error('Supabase respondió con un formato inesperado. Revisa la función invite-members.');
+        }
+
+        if (!response.ok || !result || typeof result !== 'object' ||
+            result.error || result.ok === false || result.success === false) {
+          const detail = result && [result.error, result.detail, result.code].filter(Boolean).join(' | ')
+            || (result && (result.message || result.msg))
+            || raw || 'El servidor no confirmó la invitación.';
           throw new Error('HTTP ' + response.status + ': ' + detail);
+        }
+
+        // Un HTTP 200 sin confirmación explícita no debe mostrarse como éxito.
+        const confirmed = result.ok === true || result.success === true ||
+          result.reactivated === true || result.invited === true ||
+          result.invitation_sent === true || Boolean(result.message || result.msg);
+        if (!confirmed) {
+          throw new Error('El servidor respondió, pero no confirmó que el acceso se haya enviado. Revisa los registros de invite-members en Supabase.');
         }
         return result;
       }
@@ -6175,7 +6195,7 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
               <span class="field-label" style="margin:0;">✉️ Invitar nuevo integrante</span>
               <input id="adm-invite-email" type="email" class="input" placeholder="correo@ejemplo.com" autocomplete="email" required />
               <button id="adm-invite-submit" type="submit" class="btn btn-primary btn-sm">Enviar invitación</button>
-              <div id="adm-invite-status" style="font-size:.73rem; color:var(--text-muted);">Se enviará un correo para que la persona configure su contraseña. La invitación requiere activar la función segura en Supabase.</div>
+              <div id="adm-invite-status" style="font-size:.73rem; color:var(--text-muted);">Se enviará un enlace seguro para configurar o recuperar el acceso. Si el correo ya tiene una cuenta, la función del servidor debe gestionar su reactivación sin crear una cuenta duplicada.</div>
             </form>
             <p style="margin:0; font-size:.72rem; color:var(--text-muted);">Las invitaciones se procesan en el servidor de Supabase. La clave secreta nunca se guarda en esta aplicación.</p>
           </section>
@@ -6270,6 +6290,11 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
           if (!status || !submit) return;
           if (!email) {
             status.textContent = 'Escribe primero el correo electrónico.';
+            emailInput?.focus();
+            return;
+          }
+          if (!emailInput || !emailInput.validity.valid) {
+            status.textContent = 'Revisa el formato del correo electrónico.';
             emailInput?.focus();
             return;
           }
