@@ -4863,6 +4863,45 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         }
       }
 
+      // Almacenamiento compartido de audios: Supabase Storage (bucket público de solo lectura).
+      const SUPABASE_AUDIO_BUCKET = 'coro-audios';
+      const MAX_AUDIO_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+      async function uploadSongAudioToSupabase(file, songId) {
+        if (!state.supabaseSession?.access_token) throw new Error('Inicia sesión para subir el audio.');
+        if (!(file instanceof File) || !file.type || !file.type.startsWith('audio/')) {
+          throw new Error('Selecciona un archivo de audio válido.');
+        }
+        if (file.size <= 0 || file.size > MAX_AUDIO_UPLOAD_BYTES) {
+          throw new Error('El audio debe pesar más de 0 bytes y máximo 25 MB.');
+        }
+        const cleanName = String(file.name || 'audio').normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '-')
+          .replace(/-+/g, '-').slice(-100) || 'audio';
+        const objectPath = `${encodeURIComponent(String(songId))}/${Date.now()}-${cleanName}`;
+        const response = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_AUDIO_BUCKET}/${objectPath}`, {
+          method: 'POST',
+          headers: {
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: 'Bearer ' + state.supabaseSession.access_token,
+            'Content-Type': file.type,
+            'x-upsert': 'true',
+            'Cache-Control': '3600'
+          },
+          body: file
+        });
+        const raw = await response.text();
+        let result = {};
+        try { result = raw ? JSON.parse(raw) : {}; } catch (_) { result = { message: raw }; }
+        if (!response.ok) {
+          const detail = result.message || result.error || result.error_description || `HTTP ${response.status}`;
+          if (response.status === 404) throw new Error(`No existe el depósito Storage "${SUPABASE_AUDIO_BUCKET}". Créalo en Supabase y vuelve a intentar.`);
+          if (response.status === 403) throw new Error('Supabase rechazó la carga. Revisa las políticas INSERT del depósito de audios.');
+          throw new Error('No se pudo subir el audio: ' + detail);
+        }
+        return `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_AUDIO_BUCKET}/${objectPath}`;
+      }
+
       async function saveSongToSupabase(song) {
         if (!state.supabaseSession?.access_token) throw new Error('Inicia sesión como administrador.');
         const category = state.supabaseCategories.find(c => String(c.nombre).toLowerCase() === String(song.moment || '').toLowerCase());
@@ -4881,11 +4920,21 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
           audio_url: (song.audioUrl || '').startsWith('http') ? song.audioUrl : '',
           audio_name: song.audioName || null
         };
-        await supabaseRequest('/rest/v1/cantos?on_conflict=app_id', {
+        // Solicitar la fila confirmada por PostgREST evita mostrar éxito
+        // cuando el registro no quedó realmente persistido o el upsert no coincide.
+        const savedRows = await supabaseRequest('/rest/v1/cantos?on_conflict=app_id&select=id,app_id,audio_url,audio_name', {
           method: 'POST',
-          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
           body: JSON.stringify(payload)
         }, true);
+        if (!Array.isArray(savedRows) || savedRows.length === 0) {
+          throw new Error('Supabase no confirmó el guardado del canto. Revisa la restricción UNIQUE de app_id y los permisos de la tabla cantos.');
+        }
+        const saved = savedRows[0];
+        if ((payload.audio_url || '') && saved.audio_url !== payload.audio_url) {
+          throw new Error('El canto se guardó, pero Supabase no confirmó la dirección del audio en audio_url. Revisa permisos UPDATE/INSERT de la tabla cantos.');
+        }
+        return saved;
       }
 
       async function deleteSongFromSupabase(songId) {
@@ -5974,12 +6023,6 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         if (!state.isAdmin || !state.supabaseSession?.access_token) {
           throw new Error('Sesión de administrador no válida. Cierra sesión e inicia nuevamente.');
         }
-
-        const normalizedEmail = String(email || '').trim().toLowerCase();
-        if (!normalizedEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
-          throw new Error('Escribe una dirección de correo electrónico válida.');
-        }
-
         const response = await fetch(SUPABASE_URL + '/functions/v1/invite-members', {
           method: 'POST',
           mode: 'cors',
@@ -5988,30 +6031,16 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
             'apikey': SUPABASE_ANON_KEY,
             'Authorization': 'Bearer ' + state.supabaseSession.access_token
           },
-          body: JSON.stringify({ email: normalizedEmail })
+          body: JSON.stringify({ email: String(email || '').trim().toLowerCase() })
         });
-
         const raw = await response.text();
-        let result = null;
-        try { result = raw ? JSON.parse(raw) : null; }
-        catch (_) {
-          throw new Error('Supabase respondió con un formato inesperado. Revisa la función invite-members.');
-        }
-
-        if (!response.ok || !result || typeof result !== 'object' ||
-            result.error || result.ok === false || result.success === false) {
-          const detail = result && [result.error, result.detail, result.code].filter(Boolean).join(' | ')
-            || (result && (result.message || result.msg))
-            || raw || 'El servidor no confirmó la invitación.';
+        let result = {};
+        try { result = raw ? JSON.parse(raw) : {}; }
+        catch (_) { result = { error: raw || 'Respuesta vacía del servidor' }; }
+        if (!response.ok || result.error || result.ok === false) {
+          const detail = [result.error, result.detail, result.code].filter(Boolean).join(' | ')
+            || result.message || result.msg || raw || 'Error sin detalle';
           throw new Error('HTTP ' + response.status + ': ' + detail);
-        }
-
-        // Un HTTP 200 sin confirmación explícita no debe mostrarse como éxito.
-        const confirmed = result.ok === true || result.success === true ||
-          result.reactivated === true || result.invited === true ||
-          result.invitation_sent === true || Boolean(result.message || result.msg);
-        if (!confirmed) {
-          throw new Error('El servidor respondió, pero no confirmó que el acceso se haya enviado. Revisa los registros de invite-members en Supabase.');
         }
         return result;
       }
@@ -6195,7 +6224,7 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
               <span class="field-label" style="margin:0;">✉️ Invitar nuevo integrante</span>
               <input id="adm-invite-email" type="email" class="input" placeholder="correo@ejemplo.com" autocomplete="email" required />
               <button id="adm-invite-submit" type="submit" class="btn btn-primary btn-sm">Enviar invitación</button>
-              <div id="adm-invite-status" style="font-size:.73rem; color:var(--text-muted);">Se enviará un enlace seguro para configurar o recuperar el acceso. Si el correo ya tiene una cuenta, la función del servidor debe gestionar su reactivación sin crear una cuenta duplicada.</div>
+              <div id="adm-invite-status" style="font-size:.73rem; color:var(--text-muted);">Se enviará un correo para que la persona configure su contraseña. La invitación requiere activar la función segura en Supabase.</div>
             </form>
             <p style="margin:0; font-size:.72rem; color:var(--text-muted);">Las invitaciones se procesan en el servidor de Supabase. La clave secreta nunca se guarda en esta aplicación.</p>
           </section>
@@ -6290,11 +6319,6 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
           if (!status || !submit) return;
           if (!email) {
             status.textContent = 'Escribe primero el correo electrónico.';
-            emailInput?.focus();
-            return;
-          }
-          if (!emailInput || !emailInput.validity.valid) {
-            status.textContent = 'Revisa el formato del correo electrónico.';
             emailInput?.focus();
             return;
           }
@@ -7531,10 +7555,24 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
 
         document.getElementById('sf-audio-file').onchange = e => {
           const f = e.target.files && e.target.files[0];
-          if (f) {
-            pendingLocalFile = f;
-            document.getElementById('sf-audio-status').textContent = `Seleccionado: ${f.name}`;
+          const status = document.getElementById('sf-audio-status');
+          if (!f) return;
+          if (!f.type || !f.type.startsWith('audio/')) {
+            pendingLocalFile = null;
+            e.target.value = '';
+            if (status) status.textContent = 'Formato no válido. Selecciona un audio.';
+            showToast('El archivo seleccionado no es un audio válido.');
+            return;
           }
+          if (f.size <= 0 || f.size > MAX_AUDIO_UPLOAD_BYTES) {
+            pendingLocalFile = null;
+            e.target.value = '';
+            if (status) status.textContent = 'Tamaño máximo: 25 MB';
+            showToast('El audio debe pesar máximo 25 MB.');
+            return;
+          }
+          pendingLocalFile = f;
+          if (status) status.textContent = `Listo para subir: ${f.name} (${(f.size / 1048576).toFixed(1)} MB)`;
         };
 
         const ta = document.getElementById('sf-lyrics');
@@ -7725,6 +7763,8 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         document.getElementById('song-form').onsubmit = async e => {
           e.preventDefault();
           if (!requireSongManager()) return;
+          const form = document.getElementById('song-form');
+          const submit = form.querySelector('button[type="submit"]');
           const title = document.getElementById('sf-title').value.trim();
           if (!title) { document.getElementById('sf-title').focus(); return; }
           const data = {
@@ -7739,47 +7779,34 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
             audioName: song ? (song.audioName || '') : '',
             published: document.getElementById('sf-published').checked
           };
-          let targetSong;
-          if (isEdit) { Object.assign(song, data); targetSong = song; }
-          else {
-            targetSong = { id: 'song-' + Date.now() + '-' + Math.random().toString(36).slice(2,6), ...data };
-            state.songs.unshift(targetSong);
-          }
-          if (pendingLocalFile) {
-            targetSong.audioName = pendingLocalFile.name;
-            state.sessionAudioMap[targetSong.id] = URL.createObjectURL(pendingLocalFile);
-          }
-          if (!state.visorSongId || !isEdit) state.visorSongId = targetSong.id;
-          // Refresh UI immediately so the saved title is visible without reopening the form.
-          closeModal();
-          renderSongsList();
-          renderListasView();
-          updateListasNavBadge();
-          if (state.activeTab === 'visor') renderVisor();
-          showToast(isEdit ? 'Canto actualizado' : 'Canto agregado al cantoral');
+          const targetSong = isEdit ? { ...song, ...data } : {
+            id: 'song-' + Date.now() + '-' + Math.random().toString(36).slice(2,6), ...data
+          };
+          if (submit) { submit.disabled = true; submit.dataset.originalText = submit.textContent; submit.textContent = pendingLocalFile ? 'Subiendo audio…' : 'Guardando…'; }
           try {
-            // IndexedDB is the durable local store; wait for its write before cloud sync.
+            // Subir primero el archivo: el registro solo recibe una URL real y compartible.
+            if (pendingLocalFile) {
+              const audioUrl = await uploadSongAudioToSupabase(pendingLocalFile, targetSong.id);
+              targetSong.audioUrl = audioUrl;
+              targetSong.audioName = pendingLocalFile.name;
+            }
+            if (isEdit) Object.assign(song, targetSong);
+            else state.songs.unshift(targetSong);
+            if (!state.visorSongId || !isEdit) state.visorSongId = targetSong.id;
             await idbSet('songs', state.songs);
             try { localStorage.setItem(STORAGE.SONGS, JSON.stringify(stripHeavyAudioForLocalStorage(state.songs))); } catch (_) {}
-            if (pendingLocalFile && pendingLocalFile.size <= 20 * 1024 * 1024) {
-              const reader = new FileReader();
-              reader.onload = async () => {
-                targetSong.audioUrl = String(reader.result || '');
-                await idbSet('songs', state.songs);
-                try { localStorage.setItem(STORAGE.SONGS, JSON.stringify(stripHeavyAudioForLocalStorage(state.songs))); } catch (_) {}
-                if (state.activeTab === 'visor') renderVisor();
-              };
-              reader.onerror = () => showToast('El canto se guardó, pero no se pudo leer el audio local');
-              reader.readAsDataURL(pendingLocalFile);
-            } else if (pendingLocalFile) {
-              showToast('Audio mayor a 20 MB: se conserva solo durante esta sesión');
-            }
-            saveSongToSupabase(targetSong)
-              .then(() => showToast(targetSong.published ? 'Canto guardado y publicado' : 'Canto sincronizado'))
-              .catch(err => showToast('Canto guardado en este dispositivo; nube pendiente: ' + err.message));
+            await saveSongToSupabase(targetSong);
+            closeModal();
+            renderSongsList();
+            renderListasView();
+            updateListasNavBadge();
+            if (state.activeTab === 'visor') renderVisor();
+            showToast(pendingLocalFile ? 'Canto y audio guardados en la nube' : (isEdit ? 'Canto actualizado' : 'Canto guardado y sincronizado'));
+            pendingLocalFile = null;
           } catch (err) {
-            console.error('Persistencia del canto:', err);
-            showToast('El canto aparece en pantalla, pero no se confirmó el guardado local');
+            console.error('Guardado de canto/audio:', err);
+            showToast(err.message || 'No se pudo guardar el canto.');
+            if (submit) { submit.disabled = false; submit.textContent = submit.dataset.originalText || 'Guardar canto'; }
           }
         };
       }
