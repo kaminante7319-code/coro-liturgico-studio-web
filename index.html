@@ -3428,14 +3428,14 @@ body:not(.home-active) main{background:var(--cls27-bg);color:var(--cls27-ink)}
         </button>
         <div style="min-width:0;">
           <h1 class="brand-title">Coro Litúrgico Studio</h1>
-          <span id="brand-role-sub" class="brand-sub">Modo Coro</span>
+          <span id="brand-role-sub" class="brand-sub" aria-live="polite"></span>
         </div>
       </div>
 
       <div class="top-actions">
         <button id="btn-home-top" type="button" class="top-btn" title="Ir a pantalla principal" aria-label="Inicio">⌂</button>
-        <button id="btn-admin-role" type="button" class="top-btn" title="Cambiar a Modo Administrador">
-          <span id="role-btn-text">🔒 Coro</span>
+        <button id="btn-admin-role" type="button" class="top-btn admin-lock-button" title="Acceso privado: toca para ingresar" aria-label="Acceso privado de administración">
+          <span id="role-btn-text" aria-hidden="true">🔒</span>
         </button>
 
         <button id="btn-install-pwa" type="button" class="top-btn primary-soft hidden" title="Instalar aplicación">
@@ -3531,21 +3531,10 @@ body:not(.home-active) main{background:var(--cls27-bg);color:var(--cls27-ink)}
     <!-- TAB 1: CANTORAL                                                     -->
     <!-- =================================================================== -->
     <section id="view-cantoral" class="view-section hidden">
-      <!-- Admin Active Banner -->
-      <div id="cantoral-admin-banner" class="admin-banner hidden">
-        <span>🔓 Modo Administrador activo — puedes agregar, editar y borrar cantos</span>
-        <button id="btn-banner-lock" type="button" class="btn btn-secondary btn-sm" style="min-height:28px; padding:3px 9px;">🔒 Bloquear</button>
-      </div>
-
-      <!-- Discreet Choir Mode Notice -->
-      <div id="cantoral-coro-notice" class="info-notice">
-        <span>🔒 Modo Coro: toca <strong>🔒 Coro</strong> arriba para editar o agregar cantos al repertorio.</span>
-        <button id="btn-notice-unlock" type="button" class="btn btn-soft btn-sm" style="min-height:28px; padding:3px 9px; flex-shrink:0;">Admin</button>
-      </div>
 
       <!-- Search + New Song (Admin) -->
       <div class="row">
-        <input id="search-input" type="search" class="input" placeholder="Buscar canto por título o letra..." style="flex:1;" />
+        <input id="search-input" type="search" class="input" aria-label="Buscar cantos por título, letra, autor o acorde" title="Busca por título, frase de la letra, autor, acorde o tiempo litúrgico" placeholder="Buscar título, frase, autor o acorde..." style="flex:1;" />
         <button id="btn-new-song" type="button" class="btn btn-primary hidden" style="flex-shrink:0;">
           + Nuevo Canto
         </button>
@@ -4856,7 +4845,17 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
           // El repertorio completo se consulta para todos los roles.
           // Las acciones de gestión permanecen limitadas a admin/coadmin en la interfaz.
           const rows = await supabaseRequestAllRows('/rest/v1/cantos?select=' + fields + '&order=titulo.asc');
-          state.songs = (rows || []).map(mapSupabaseSong);
+          const remoteSongs = (rows || []).map(mapSupabaseSong);
+          // Protección contra respuestas vacías inesperadas: nunca borrar el
+          // repertorio local/IndexedDB solo porque la consulta remota vino vacía.
+          if (remoteSongs.length === 0 && Array.isArray(state.songs) && state.songs.length > 0) {
+            console.warn('Supabase devolvió 0 cantos; se conserva el repertorio local.');
+            renderSongsList();
+            renderVisor();
+            showToast('La nube devolvió 0 cantos. Se conserva el repertorio local.');
+            return false;
+          }
+          state.songs = remoteSongs;
           if (state.songs.length) state.visorSongId = state.songs[0].id;
           else state.visorSongId = null;
           saveSongs();
@@ -5114,23 +5113,21 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         const brandSub = document.getElementById('brand-role-sub');
         const manager = canManageSongs();
         if (state.isAdmin) {
-          roleText.textContent = '🔓 Admin'; roleBtn.classList.add('admin-unlocked');
-          roleBtn.title = 'Abrir Panel de Administrador'; brandSub.textContent = 'Modo Administrador';
+          roleText.textContent = '🔓'; roleBtn.classList.add('admin-unlocked');
+          roleBtn.title = 'Sesión autorizada: abrir herramientas'; roleBtn.setAttribute('aria-label','Abrir herramientas de administración'); brandSub.textContent = '';
         } else if (state.isCoAdmin) {
-          roleText.textContent = '🛠 Coadmin'; roleBtn.classList.add('admin-unlocked');
-          roleBtn.title = 'Abrir herramientas de repertorio'; brandSub.textContent = 'Modo Coadministrador';
+          roleText.textContent = '🔓'; roleBtn.classList.add('admin-unlocked');
+          roleBtn.title = 'Sesión autorizada: abrir herramientas'; roleBtn.setAttribute('aria-label','Abrir herramientas de coadministración'); brandSub.textContent = '';
         } else if (state.isMember) {
-          roleText.textContent = '👥 Integrante'; roleBtn.classList.remove('admin-unlocked');
-          roleBtn.title = 'Cerrar sesión de integrante'; brandSub.textContent = 'Acceso de Integrante';
+          roleText.textContent = '👥'; roleBtn.classList.remove('admin-unlocked');
+          roleBtn.title = 'Sesión de integrante: toca para salir'; roleBtn.setAttribute('aria-label','Cerrar sesión de integrante'); brandSub.textContent = '';
         } else {
-          roleText.textContent = '🔒 Coro'; roleBtn.classList.remove('admin-unlocked');
-          roleBtn.title = 'Ingresar con cuenta autorizada'; brandSub.textContent = 'Acceso privado';
+          roleText.textContent = '🔒'; roleBtn.classList.remove('admin-unlocked');
+          roleBtn.title = 'Acceso privado: toca para ingresar'; roleBtn.setAttribute('aria-label','Acceso privado de administración'); brandSub.textContent = '';
         }
         startCoordinatorInvitationMonitor();
         const editorEntry = document.getElementById('admin-song-editor-entry');
         if (editorEntry) editorEntry.classList.toggle('hidden', !manager);
-        document.getElementById('cantoral-admin-banner').classList.toggle('hidden', !manager);
-        document.getElementById('cantoral-coro-notice').classList.toggle('hidden', manager);
         document.getElementById('btn-new-song').classList.toggle('hidden', !manager);
         document.getElementById('cantoral-backup-bar').classList.toggle('hidden', !state.isAdmin);
         document.getElementById('btn-visor-edit').classList.toggle('hidden', !manager);
@@ -7071,14 +7068,26 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         return prev[b.length];
       }
       function smartSearchSongText(song) {
-        const cat = song.category || song.categoryName || song.category_name || '';
-        return smartSearchNormalize([song.title,song.lyrics,song.author,song.composer,song.moment,song.season,song.key,cat].join(' '));
+        const cat = song.category || song.categoryName || song.category_name || song.moment || '';
+        return smartSearchNormalize([
+          song.title, song.lyrics, song.letra, song.cifrado, song.author, song.autor,
+          song.composer, song.moment, song.season, song.key, song.tono, cat,
+          song.notes, song.notas, song.audioName, song.audio_name
+        ].join(' '));
       }
       function smartSearchMatches(song, query) {
-        const q=smartSearchNormalize(query); if(!q) return true;
-        const hay=smartSearchSongText(song); if(hay.includes(q)) return true;
-        const words=q.split(/\s+/).filter(Boolean); const hayWords=hay.split(/\s+/);
-        return words.every(term=>hayWords.some(word=>word.startsWith(term) || (term.length>=4 && smartSearchEditDistance(term,word)<=1)));
+        const q = smartSearchNormalize(query);
+        if (!q) return true;
+        const hay = smartSearchSongText(song);
+        if (hay.includes(q)) return true;
+        const terms = q.split(/\s+/).filter(Boolean);
+        const hayWords = [...new Set(hay.split(/\s+/).filter(Boolean))];
+        // Cada término debe encontrar coincidencia; admite prefijos y un error
+        // de escritura por palabra (solo en términos de cuatro letras o más).
+        return terms.every(term => hayWords.some(word =>
+          word.startsWith(term) || (term.length >= 4 && word.length >= 4 &&
+          smartSearchEditDistance(term, word) <= 1)
+        ));
       }
       function smartSearchAuthors(songs) {
         return [...new Set(songs.map(x=>String(x.author || x.composer || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'}));
@@ -7123,7 +7132,9 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         const filtered = smartSearchFilter(orderedSongs, {query:q,moment:state.filterMoment,season:state.filterSeason,author:authorFilter,audio:audioFilter});
 
         document.getElementById('songs-count-txt').textContent =
-          `${accessibleSongs.length} ${accessibleSongs.length === 1 ? 'canto en repertorio' : 'cantos en repertorio'}`;
+          filtered.length === accessibleSongs.length
+            ? `${accessibleSongs.length} ${accessibleSongs.length === 1 ? 'canto en repertorio' : 'cantos en repertorio'}`
+            : `${filtered.length} de ${accessibleSongs.length} cantos · resultados`;
 
         if (filtered.length === 0) {
           list.innerHTML = `<div class="empty-state">No se encontraron cantos con esos filtros.</div>`;
@@ -9857,8 +9868,6 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
           else if (state.isMember) logoutChoirSession();
           else openAdminLoginModal();
         };
-        document.getElementById('btn-notice-unlock').onclick = openAdminLoginModal;
-        document.getElementById('btn-banner-lock').onclick = logoutChoirSession;
         document.getElementById('btn-open-theme').onclick = openThemeModal;
         document.getElementById('btn-fullscreen-top').onclick = toggleFullscreen;
         document.getElementById('btn-atril-fs').onclick = toggleFullscreen;
