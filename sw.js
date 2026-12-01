@@ -1,6 +1,6 @@
 /* Coro Litúrgico Studio — Service Worker con actualización controlada.
    Actualiza CACHE_VERSION en cada publicación para invalidar recursos anteriores. */
-const CACHE_VERSION = 'cls-app-v1';
+const CACHE_VERSION = 'cls-app-v2';
 const APP_SHELL = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', event => {
