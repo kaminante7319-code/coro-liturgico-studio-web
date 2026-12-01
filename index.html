@@ -3562,6 +3562,14 @@ body:not(.home-active) main{background:var(--cls27-bg);color:var(--cls27-ink)}
           <select id="filter-season" class="select"></select>
         </div>
       </div>
+      <details id="smart-search-options" style="border:1px solid var(--border);border-radius:12px;padding:9px 11px;background:var(--surface-2);">
+        <summary style="font-weight:800;cursor:pointer;color:var(--primary);">🔎 Búsqueda avanzada 2.0 · autor y audio</summary>
+        <div class="grid-2" style="margin-top:10px;">
+          <div><label class="field-label" for="filter-author">Autor</label><select id="filter-author" class="select"><option value="Todos">Todos los autores</option></select></div>
+          <div><label class="field-label" for="filter-audio">Disponibilidad de audio</label><select id="filter-audio" class="select"><option value="Todos">Con y sin audio</option><option value="con">Con audio</option><option value="sin">Sin audio</option></select></div>
+        </div>
+        <p class="section-desc" style="margin:8px 0 0;">Busca por título, letra, autor, categoría, tono o tiempo litúrgico. Ignora acentos y admite pequeños errores de escritura.</p>
+      </details>
 
       <!-- Count + Backup (Admin) -->
       <div class="row-between" style="font-size:0.78rem; color:var(--text-muted); padding:0 2px; flex-wrap:wrap; gap:8px;">
@@ -6225,6 +6233,13 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
             </div>
           </section>
           <div class="divider"></div>
+          <section style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--primary);border-radius:14px;background:var(--surface-2);">
+            <strong>🔎 Buscador Inteligente 2.0 · Administración</strong>
+            <p class="section-desc" style="margin:0;">Localiza cualquier canto del repertorio para abrirlo directamente en el editor.</p>
+            <input id="cc-smart-search" class="input" type="search" placeholder="Título, letra, autor, categoría o tono…" autocomplete="off" />
+            <div id="cc-smart-search-results" style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto;"><div class="section-desc">Escribe para buscar en el repertorio completo.</div></div>
+          </section>
+          <div class="divider"></div>
 
           <div class="grid-2">
             <div class="admin-stat-box">
@@ -6339,6 +6354,15 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         `);
 
         document.getElementById('adm-panel-close').onclick = closeModal;
+        const ccSearch=document.getElementById('cc-smart-search');
+        const ccResults=document.getElementById('cc-smart-search-results');
+        if(ccSearch && ccResults) ccSearch.addEventListener('input',()=>{
+          const query=ccSearch.value;
+          if(!query.trim()){ccResults.innerHTML='<div class="section-desc">Escribe para buscar en el repertorio completo.</div>';return;}
+          const matches=smartSearchFilter(state.songs,{query}).slice(0,30);
+          ccResults.innerHTML=matches.length?matches.map(song=>`<button type="button" class="btn btn-secondary" data-cc-edit-song="${esc(song.id)}" style="display:flex;justify-content:space-between;align-items:center;text-align:left;gap:8px;"><span style="min-width:0;"><strong>${esc(song.title||'Sin título')}</strong><small style="display:block;color:var(--text-muted);">${esc(song.author||song.composer||'Autor no indicado')} · ${esc(song.moment||'')}</small></span><span>✏️</span></button>`).join(''):'<div class="empty-state">No se encontraron coincidencias.</div>';
+          ccResults.querySelectorAll('[data-cc-edit-song]').forEach(btn=>btn.onclick=()=>{const id=btn.dataset.ccEditSong;closeModal();openSongFormModal(id);});
+        });
         const refreshCantoralControlCenter = () => {
           const songs = Array.isArray(state.songs) ? state.songs : [];
           const total = songs.length;
@@ -7036,6 +7060,38 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         ).join('');
       }
 
+      // Buscador Inteligente 2.0 compartido por Cantoral y Centro de Control.
+      function smartSearchNormalize(value) {
+        return String(value == null ? '' : value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ]+/g, ' ').trim();
+      }
+      function smartSearchEditDistance(a, b) {
+        if (Math.abs(a.length - b.length) > 1) return 2;
+        let prev = Array.from({length:b.length+1}, (_,i)=>i);
+        for (let i=1;i<=a.length;i++) { const cur=[i]; for(let j=1;j<=b.length;j++) cur[j]=Math.min(cur[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1)); prev=cur; }
+        return prev[b.length];
+      }
+      function smartSearchSongText(song) {
+        const cat = song.category || song.categoryName || song.category_name || '';
+        return smartSearchNormalize([song.title,song.lyrics,song.author,song.composer,song.moment,song.season,song.key,cat].join(' '));
+      }
+      function smartSearchMatches(song, query) {
+        const q=smartSearchNormalize(query); if(!q) return true;
+        const hay=smartSearchSongText(song); if(hay.includes(q)) return true;
+        const words=q.split(/\s+/).filter(Boolean); const hayWords=hay.split(/\s+/);
+        return words.every(term=>hayWords.some(word=>word.startsWith(term) || (term.length>=4 && smartSearchEditDistance(term,word)<=1)));
+      }
+      function smartSearchAuthors(songs) {
+        return [...new Set(songs.map(x=>String(x.author || x.composer || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'}));
+      }
+      function smartSearchFilter(songs, options={}) {
+        const q=options.query||'';
+        return songs.filter(song => smartSearchMatches(song,q)
+          && (!options.moment || options.moment==='Todos' || song.moment===options.moment)
+          && (!options.season || options.season==='Todos' || song.season===options.season)
+          && (!options.author || options.author==='Todos' || (song.author || song.composer || '')===options.author)
+          && (!options.audio || options.audio==='Todos' || (options.audio==='con' ? Boolean(song.audioUrl || state.sessionAudioMap?.[song.id]) : !song.audioUrl && !state.sessionAudioMap?.[song.id])));
+      }
+
       // Todos los usuarios pueden navegar y consultar el repertorio completo.
       // La gestión (crear, editar y eliminar) continúa protegida por canManageSongs().
       function getAccessibleSongs() {
@@ -7046,34 +7102,17 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
       let cantoralSortMode = 'registro';
       function renderSongsList() {
         const list = document.getElementById('songs-list');
-        const q = state.searchQuery.trim().toLowerCase();
-        const sortControl = document.getElementById('cantoral-sort-toggle');
-        if (sortControl) {
-          sortControl.textContent = cantoralSortMode === 'alfabetico' ? '↕ Orden de registro' : '🔤 Orden A–Z';
-          sortControl.title = cantoralSortMode === 'alfabetico' ? 'Cambiar a orden de registro' : 'Ordenar alfabéticamente';
-          sortControl.onclick = () => {
-            cantoralSortMode = cantoralSortMode === 'alfabetico' ? 'registro' : 'alfabetico';
-            renderSongsList();
-          };
+        const q = state.searchQuery;
+        const authorFilter = document.getElementById('filter-author')?.value || 'Todos';
+        const audioFilter = document.getElementById('filter-audio')?.value || 'Todos';
+        const authorSelect = document.getElementById('filter-author');
+        if (authorSelect) {
+          const currentAuthor=authorSelect.value || 'Todos';
+          const authors=smartSearchAuthors(accessibleSongs);
+          authorSelect.innerHTML='<option value="Todos">Todos los autores</option>'+authors.map(a=>`<option value="${esc(a)}">${esc(a)}</option>`).join('');
+          authorSelect.value=authors.includes(currentAuthor)?currentAuthor:'Todos';
         }
-        const accessibleSongs = getAccessibleSongs();
-        const orderedSongs = [...accessibleSongs];
-        if (cantoralSortMode === 'alfabetico') {
-          orderedSongs.sort((a, b) => (a.title || '').localeCompare((b.title || ''), 'es', { sensitivity: 'base' }));
-        }
-        const songNumbers = new Map(orderedSongs.map((song, index) => [song.id, index + 1]));
-
-        const filtered = orderedSongs.filter(s => {
-          const mOk = state.filterMoment === 'Todos' || s.moment === state.filterMoment;
-          const tOk = state.filterSeason === 'Todos' || s.season === state.filterSeason;
-          const qOk = !q ||
-            s.title.toLowerCase().includes(q) ||
-            s.lyrics.toLowerCase().includes(q) ||
-            s.key.toLowerCase().includes(q) ||
-            s.moment.toLowerCase().includes(q) ||
-            (s.season || '').toLowerCase().includes(q);
-          return mOk && tOk && qOk;
-        });
+        const filtered = smartSearchFilter(orderedSongs, {query:q,moment:state.filterMoment,season:state.filterSeason,author:authorFilter,audio:audioFilter});
 
         document.getElementById('songs-count-txt').textContent =
           `${accessibleSongs.length} ${accessibleSongs.length === 1 ? 'canto en repertorio' : 'cantos en repertorio'}`;
@@ -9943,6 +9982,8 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         document.getElementById('search-input').oninput = e => { state.searchQuery = e.target.value; renderSongsList(); };
         document.getElementById('filter-moment').onchange = e => { state.filterMoment = e.target.value; renderSongsList(); };
         document.getElementById('filter-season').onchange = e => { state.filterSeason = e.target.value; renderSongsList(); };
+        document.getElementById('filter-author').onchange = () => renderSongsList();
+        document.getElementById('filter-audio').onchange = () => renderSongsList();
         document.getElementById('btn-new-song').onclick = () => openSongFormModal(null);
         document.getElementById('btn-export-json').onclick = exportBackupJSON;
         document.getElementById('input-import-json').onchange = e => {
