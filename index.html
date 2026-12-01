@@ -7102,6 +7102,14 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
       let cantoralSortMode = 'registro';
       function renderSongsList() {
         const list = document.getElementById('songs-list');
+        // Preparar siempre la colección base antes de aplicar los filtros.
+        // Estas variables deben vivir dentro del render para evitar referencias
+        // indefinidas que impidan mostrar el repertorio al abrir el Cantoral.
+        const accessibleSongs = getAccessibleSongs();
+        const orderedSongs = cantoralSortMode === 'az'
+          ? [...accessibleSongs].sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'es', { sensitivity: 'base' }))
+          : [...accessibleSongs];
+        const songNumbers = new Map(orderedSongs.map((song, index) => [song.id, index + 1]));
         const q = state.searchQuery;
         const authorFilter = document.getElementById('filter-author')?.value || 'Todos';
         const audioFilter = document.getElementById('filter-audio')?.value || 'Todos';
@@ -9984,6 +9992,12 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         document.getElementById('filter-season').onchange = e => { state.filterSeason = e.target.value; renderSongsList(); };
         document.getElementById('filter-author').onchange = () => renderSongsList();
         document.getElementById('filter-audio').onchange = () => renderSongsList();
+        const sortToggle = document.getElementById('cantoral-sort-toggle');
+        if (sortToggle) sortToggle.onclick = () => {
+          cantoralSortMode = cantoralSortMode === 'registro' ? 'az' : 'registro';
+          sortToggle.textContent = cantoralSortMode === 'az' ? '🔢 Orden de registro' : '🔤 Orden A–Z';
+          renderSongsList();
+        };
         document.getElementById('btn-new-song').onclick = () => openSongFormModal(null);
         document.getElementById('btn-export-json').onclick = exportBackupJSON;
         document.getElementById('input-import-json').onchange = e => {
