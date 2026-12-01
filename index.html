@@ -6207,21 +6207,10 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
             <button type="button" id="adm-panel-close" class="mini-icon-btn" style="font-size:1.3rem;">&times;</button>
           </div>
 
-          <div class="grid-2">
-            <div class="admin-stat-box">
-              <div class="admin-stat-num">${state.songs.length}</div>
-              <div class="admin-stat-lbl">Cantos en Cantoral</div>
-            </div>
-            <div class="admin-stat-box">
-              <div class="admin-stat-num">${state.lists.length}</div>
-              <div class="admin-stat-lbl">Listas Guardadas</div>
-            </div>
-          </div>
-
           <div class="divider"></div>
-          <section id="cantoral-control-center" style="display:flex;flex-direction:column;gap:10px;padding:13px;border:1px solid var(--primary);border-radius:14px;background:var(--surface-2);">
+          <section id="cantoral-control-center" style="display:flex;flex-direction:column;gap:10px;padding:13px;border:2px solid var(--primary);border-radius:14px;background:var(--surface-2);box-shadow:0 3px 12px rgba(30,64,175,.10);">
             <div class="row-between" style="gap:8px;align-items:center;">
-              <div><strong>📊 Centro de Control del Cantoral</strong><p class="section-desc" style="margin:4px 0 0;">Resumen del repertorio y revisión rápida de audios.</p></div>
+              <div><strong style="font-size:1.02rem;color:var(--primary);">📊 CENTRO DE CONTROL DEL CANTORAL</strong><p class="section-desc" style="margin:4px 0 0;">Resumen del repertorio y revisión rápida de audios.</p></div>
               <button type="button" id="adm-refresh-control-center" class="btn btn-secondary btn-sm">Actualizar</button>
             </div>
             <div class="grid-2" id="cantoral-control-stats">
@@ -6235,6 +6224,21 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
               <span id="cc-lists-count">Listas guardadas: 0</span><span id="cc-last-check">Sin revisar</span>
             </div>
           </section>
+          <div class="divider"></div>
+
+          <div class="grid-2">
+            <div class="admin-stat-box">
+              <div class="admin-stat-num">${state.songs.length}</div>
+              <div class="admin-stat-lbl">Cantos en Cantoral</div>
+            </div>
+            <div class="admin-stat-box">
+              <div class="admin-stat-num">${state.lists.length}</div>
+              <div class="admin-stat-lbl">Listas Guardadas</div>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
           <div class="divider"></div>
           <section style="display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid var(--primary); border-radius:14px; background:var(--surface-2);">
             <div><strong>🎼 Editor interactivo de cantos</strong><p class="section-desc" style="margin:4px 0 0;">Redacta o importa letras, arrastra acordes a su posición y guarda el canto en el repertorio.</p></div>
