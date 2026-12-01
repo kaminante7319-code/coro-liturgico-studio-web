@@ -4920,19 +4920,46 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
           audio_url: (song.audioUrl || '').startsWith('http') ? song.audioUrl : '',
           audio_name: song.audioName || null
         };
-        // Solicitar la fila confirmada por PostgREST evita mostrar éxito
-        // cuando el registro no quedó realmente persistido o el upsert no coincide.
-        const savedRows = await supabaseRequest('/rest/v1/cantos?on_conflict=app_id&select=id,app_id,audio_url,audio_name', {
-          method: 'POST',
-          headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-          body: JSON.stringify(payload)
-        }, true);
+
+        // No depender de una restricción UNIQUE(app_id): primero localizar el
+        // registro por app_id y actualizarlo por su PK; si no existe, insertarlo.
+        const appId = encodeURIComponent(String(song.id));
+        const existingRows = await supabaseRequest(
+          '/rest/v1/cantos?select=id,app_id,audio_url,audio_name&app_id=eq.' + appId + '&limit=1',
+          {},
+          true
+        );
+
+        let savedRows;
+        if (Array.isArray(existingRows) && existingRows.length > 0) {
+          const dbId = encodeURIComponent(String(existingRows[0].id));
+          savedRows = await supabaseRequest(
+            '/rest/v1/cantos?id=eq.' + dbId + '&select=id,app_id,audio_url,audio_name',
+            {
+              method: 'PATCH',
+              headers: { Prefer: 'return=representation' },
+              body: JSON.stringify(payload)
+            },
+            true
+          );
+        } else {
+          savedRows = await supabaseRequest(
+            '/rest/v1/cantos?select=id,app_id,audio_url,audio_name',
+            {
+              method: 'POST',
+              headers: { Prefer: 'return=representation' },
+              body: JSON.stringify(payload)
+            },
+            true
+          );
+        }
+
         if (!Array.isArray(savedRows) || savedRows.length === 0) {
-          throw new Error('Supabase no confirmó el guardado del canto. Revisa la restricción UNIQUE de app_id y los permisos de la tabla cantos.');
+          throw new Error('Supabase no confirmó el guardado del canto. Revisa los permisos INSERT/UPDATE de la tabla cantos.');
         }
         const saved = savedRows[0];
         if ((payload.audio_url || '') && saved.audio_url !== payload.audio_url) {
-          throw new Error('El canto se guardó, pero Supabase no confirmó la dirección del audio en audio_url. Revisa permisos UPDATE/INSERT de la tabla cantos.');
+          throw new Error('El canto se guardó, pero Supabase no confirmó la dirección del audio en audio_url. Revisa los permisos de escritura de la tabla cantos.');
         }
         return saved;
       }
