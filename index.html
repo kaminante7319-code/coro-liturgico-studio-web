@@ -3405,6 +3405,17 @@ body:not(.home-active) main{background:var(--cls27-bg);color:var(--cls27-ink)}
 }
 </style>
 
+
+<style id="cls-update-notice-style">
+#cls-update-notice{position:fixed;left:12px;right:12px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:99999;display:flex;align-items:center;gap:10px;padding:12px 13px;border:1px solid rgba(30,64,95,.25);border-radius:15px;background:#fffdf7;color:#18344c;box-shadow:0 8px 28px rgba(0,0,0,.2);font:inherit}
+#cls-update-notice span{display:flex;flex:1;min-width:0;flex-direction:column;gap:2px}
+#cls-update-notice strong{font-size:.84rem}
+#cls-update-notice small{font-size:.72rem;opacity:.78}
+#cls-update-notice button{border:0;border-radius:10px;padding:9px 12px;background:#18344c;color:#fff;font-weight:700;font-size:.78rem}
+#cls-update-notice button:disabled{opacity:.65}
+#cls-update-notice #cls-update-later{padding:5px 8px;background:transparent;color:#18344c;font-size:1.1rem}
+</style>
+
 </head>
 <body class="home-active">
   <button type="button" id="global-home-return" aria-label="Volver al menú principal" title="Volver al menú principal" style="display:none">⌂</button>
@@ -10409,9 +10420,70 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
       }
 
 
+      // Actualizaciones controladas: se comprueba si hay una versión nueva
+      // y solo se recarga cuando el usuario confirma.
       if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+        let clsUpdateRegistration = null;
+        let clsReloadAfterUpdate = false;
+
+        function clsShowUpdateNotice() {
+          if (document.getElementById('cls-update-notice')) return;
+          const notice = document.createElement('div');
+          notice.id = 'cls-update-notice';
+          notice.setAttribute('role', 'status');
+          notice.innerHTML = '<span><strong>Nueva versión disponible</strong><small>Hay mejoras listas para instalar.</small></span><button type="button" id="cls-update-apply">Actualizar</button><button type="button" id="cls-update-later" aria-label="Después">×</button>';
+          document.body.appendChild(notice);
+          document.getElementById('cls-update-later').addEventListener('click', () => notice.remove());
+          document.getElementById('cls-update-apply').addEventListener('click', () => {
+            const waiting = clsUpdateRegistration && clsUpdateRegistration.waiting;
+            if (!waiting) { notice.remove(); return; }
+            const apply = document.getElementById('cls-update-apply');
+            apply.disabled = true;
+            apply.textContent = 'Actualizando…';
+            waiting.postMessage({ type: 'CLS_SKIP_WAITING' });
+          });
+        }
+
+        window.addEventListener('load', async () => {
+          try {
+            clsUpdateRegistration = await navigator.serviceWorker.register('./sw.js', {
+              scope: './',
+              updateViaCache: 'none'
+            });
+
+            if (clsUpdateRegistration.waiting && navigator.serviceWorker.controller) {
+              clsShowUpdateNotice();
+            }
+
+            clsUpdateRegistration.addEventListener('updatefound', () => {
+              const worker = clsUpdateRegistration.installing;
+              if (!worker) return;
+              worker.addEventListener('statechange', () => {
+                if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                  clsShowUpdateNotice();
+                }
+              });
+            });
+
+            // Comprobar al abrir y cuando la app vuelve a primer plano.
+            clsUpdateRegistration.update().catch(() => {});
+            document.addEventListener('visibilitychange', () => {
+              if (document.visibilityState === 'visible' && clsUpdateRegistration) {
+                clsUpdateRegistration.update().catch(() => {});
+              }
+            });
+            window.addEventListener('focus', () => {
+              if (clsUpdateRegistration) clsUpdateRegistration.update().catch(() => {});
+            });
+          } catch (error) {
+            console.warn('No fue posible comprobar actualizaciones:', error);
+          }
+        });
+
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (clsReloadAfterUpdate) return;
+          clsReloadAfterUpdate = true;
+          window.location.reload();
         });
       }
       document.addEventListener('DOMContentLoaded', init);
