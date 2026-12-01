@@ -6219,6 +6219,23 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
           </div>
 
           <div class="divider"></div>
+          <section id="cantoral-control-center" style="display:flex;flex-direction:column;gap:10px;padding:13px;border:1px solid var(--primary);border-radius:14px;background:var(--surface-2);">
+            <div class="row-between" style="gap:8px;align-items:center;">
+              <div><strong>📊 Centro de Control del Cantoral</strong><p class="section-desc" style="margin:4px 0 0;">Resumen del repertorio y revisión rápida de audios.</p></div>
+              <button type="button" id="adm-refresh-control-center" class="btn btn-secondary btn-sm">Actualizar</button>
+            </div>
+            <div class="grid-2" id="cantoral-control-stats">
+              <div class="admin-stat-box"><div class="admin-stat-num" id="cc-total">0</div><div class="admin-stat-lbl">Cantos totales</div></div>
+              <div class="admin-stat-box"><div class="admin-stat-num" id="cc-published">0</div><div class="admin-stat-lbl">Publicados</div></div>
+              <div class="admin-stat-box"><div class="admin-stat-num" id="cc-pending">0</div><div class="admin-stat-lbl">Pendientes</div></div>
+              <div class="admin-stat-box"><div class="admin-stat-num" id="cc-audio">0</div><div class="admin-stat-lbl">Con audio</div></div>
+            </div>
+            <div id="cc-audio-health" class="info-notice" role="status" style="margin:0;">Revisión de audios pendiente.</div>
+            <div class="row-between" style="font-size:.76rem;color:var(--text-muted);gap:8px;flex-wrap:wrap;">
+              <span id="cc-lists-count">Listas guardadas: 0</span><span id="cc-last-check">Sin revisar</span>
+            </div>
+          </section>
+          <div class="divider"></div>
           <section style="display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid var(--primary); border-radius:14px; background:var(--surface-2);">
             <div><strong>🎼 Editor interactivo de cantos</strong><p class="section-desc" style="margin:4px 0 0;">Redacta o importa letras, arrastra acordes a su posición y guarda el canto en el repertorio.</p></div>
             <button type="button" id="adm-open-song-editor" class="btn btn-primary" style="width:100%;">Abrir editor de cantos</button>
@@ -6318,6 +6335,23 @@ Ho[Gm]sanna en el [C7]cielo, ho[Bb]sanna al Se[F]ñor.`
         `);
 
         document.getElementById('adm-panel-close').onclick = closeModal;
+        const refreshCantoralControlCenter = () => {
+          const songs = Array.isArray(state.songs) ? state.songs : [];
+          const total = songs.length;
+          const published = songs.filter(song => song.published === true || song.publicado === true).length;
+          const pending = Math.max(0, total - published);
+          const withAudio = songs.filter(song => typeof song.audioUrl === 'string' && /^https?:\/\//i.test(song.audioUrl)).length;
+          const localAudio = songs.filter(song => typeof song.audioUrl === 'string' && song.audioUrl.startsWith('data:')).length;
+          const missingAudio = Math.max(0, total - withAudio - localAudio);
+          const put = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = String(value); };
+          put('cc-total', total); put('cc-published', published); put('cc-pending', pending); put('cc-audio', withAudio);
+          put('cc-lists-count', 'Listas guardadas: ' + (Array.isArray(state.lists) ? state.lists.length : 0));
+          const health = document.getElementById('cc-audio-health');
+          if (health) health.textContent = withAudio + ' cantos tienen audio en la nube; ' + missingAudio + ' no tienen una URL de audio en la nube' + (localAudio ? '; ' + localAudio + ' conservan audio local incrustado' : '') + '. Esta revisión comprueba los datos guardados en el dispositivo, no reproduce ni verifica cada archivo remoto.';
+          put('cc-last-check', 'Revisado: ' + new Date().toLocaleTimeString());
+        };
+        document.getElementById('adm-refresh-control-center').onclick = refreshCantoralControlCenter;
+        refreshCantoralControlCenter();
         document.getElementById('adm-open-coordinator').onclick = openCoordinatorPanelModal;
         document.getElementById('adm-open-song-editor').onclick = () => { closeModal(); openSongFormModal(null); };
         const bulkInput = document.getElementById('adm-bulk-import-file');
